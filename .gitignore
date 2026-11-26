@@ -12,3 +12,8 @@ jobs.html
 __pycache__/
 *.pyc
 .DS_Store
+
+# Regenerated on every ingest run (generated_at changes each time), so tracking
+# them means a dirty working tree after every scheduled refresh.
+data/
+dashboard.html

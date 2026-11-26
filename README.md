@@ -69,9 +69,22 @@ makes stored rows wrong.
 
 ## Scheduled refresh
 
-A launchd agent runs `scripts/refresh.sh` (a full rescan) daily at 12:15, plus at
-login so a run missed while the machine was asleep still lands. Nothing here is
-worth an LLM invocation — it is one second of Python.
+A daily job runs a **full rescan** at 12:15, with a catch-up so a run missed while
+the machine was off or asleep still lands. Nothing here is worth an LLM
+invocation — it is one second of Python.
+
+Daily rather than weekly because the retention window is the real deadline: a
+daily job can miss 30 runs before anything is lost, a weekly one only 4.
+
+The generated output — `data/` and `dashboard.html` — is gitignored. Every run
+stamps a fresh `generated_at`, so tracking it would mean a dirty working tree
+every day. The flip side is that `data/monthly/*.json` is then backed up by
+nothing but this disk; see "History known lost" in the refresh skill for what
+that costs when it goes wrong.
+
+### macOS (launchd)
+
+A launchd agent runs `scripts/refresh.sh`, daily at 12:15 plus at login.
 
 ```bash
 tail -20 ~/Library/Logs/ai-agent-usage-refresh.log      # what it has been doing
@@ -79,11 +92,10 @@ launchctl kickstart -p gui/$UID/com.jasperlouage.ai-agent-usage.refresh   # run 
 launchctl print gui/$UID/com.jasperlouage.ai-agent-usage.refresh | grep exit
 ```
 
-Daily rather than weekly because the retention window is the real deadline: a
-daily job can miss 30 runs before anything is lost, a weekly one only 4. To make
-it weekly, add `<key>Weekday</key><integer>1</integer>` to the
+To make it weekly, add `<key>Weekday</key><integer>1</integer>` to the
 `StartCalendarInterval` dict in
-`~/Library/LaunchAgents/com.jasperlouage.ai-agent-usage.refresh.plist`.
+`~/Library/LaunchAgents/com.jasperlouage.ai-agent-usage.refresh.plist`. After
+editing the plist, `bootout` then `bootstrap gui/$UID <plist>` to reload it.
 
 Uninstall:
 
@@ -92,7 +104,36 @@ launchctl bootout gui/$UID/com.jasperlouage.ai-agent-usage.refresh
 rm ~/Library/LaunchAgents/com.jasperlouage.ai-agent-usage.refresh.plist
 ```
 
-After editing the plist, `bootout` then `bootstrap gui/$UID <plist>` to reload it.
+### Windows (Task Scheduler)
+
+A scheduled task `ai-agent-usage-refresh` runs `scripts\refresh.ps1` daily at
+12:15. It runs only while you are logged on and needs no stored password;
+`StartWhenAvailable` is what stands in for launchd's second at-login trigger, so
+a run skipped because the PC was off fires shortly after it is next available.
+
+```powershell
+Get-Content "$env:LOCALAPPDATA\ai-agent-usage\refresh.log" -Tail 20  # what it has been doing
+Start-ScheduledTask -TaskName ai-agent-usage-refresh                 # run now
+Get-ScheduledTaskInfo -TaskName ai-agent-usage-refresh               # LastRunTime / LastTaskResult / NextRunTime
+```
+
+`refresh.ps1` runs `ingest.py` only — `scripts/jobs.py` is launchd-specific and
+cannot run here, so **`jobs.html` is not regenerated on Windows and is not a
+liveness signal for this job**. `LastTaskResult` (0 is clean) and the log tail
+are. For manual runs, `py -3` replaces `python3` throughout this README.
+
+To make it weekly, replace the trigger:
+
+```powershell
+Set-ScheduledTask -TaskName ai-agent-usage-refresh `
+  -Trigger (New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday -At 12:15)
+```
+
+Uninstall:
+
+```powershell
+Unregister-ScheduledTask -TaskName ai-agent-usage-refresh -Confirm:$false
+```
 
 ## Seeing every job on the machine
 

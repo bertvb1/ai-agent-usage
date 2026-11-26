@@ -52,23 +52,31 @@ untouched.
 
 ## A scheduled job already does the routine case
 
-A launchd agent (`com.jasperlouage.ai-agent-usage.refresh`) runs a full rescan
-daily at 12:15 and at login, so the data is rarely more than a day stale. Check
-what it has been doing before assuming a manual run is needed:
+A daily job runs a full rescan at 12:15, so the data is rarely more than a day
+stale. Check what it has been doing before assuming a manual run is needed —
+which job depends on the platform:
 
-```bash
-tail -20 ~/Library/Logs/ai-agent-usage-refresh.log
-```
+| Platform | Job | Check it |
+|---|---|---|
+| macOS | launchd agent `com.jasperlouage.ai-agent-usage.refresh` runs `scripts/refresh.sh` | `tail -20 ~/Library/Logs/ai-agent-usage-refresh.log` |
+| Windows | Task Scheduler task `ai-agent-usage-refresh` runs `scripts\refresh.ps1` | `Get-Content "$env:LOCALAPPDATA\ai-agent-usage\refresh.log" -Tail 20`, plus `Get-ScheduledTaskInfo -TaskName ai-agent-usage-refresh` for `LastTaskResult` (0 is clean) |
 
 If the last entries are recent and exit cleanly, the dashboard is current and the
-only thing left to do may be `open dashboard.html`. If entries stop or show
+only thing left to do may be opening `dashboard.html`. If entries stop or show
 errors, say so — a silently dead timer is worth more than a manual top-up. See
-README, "Scheduled refresh", for the kickstart/uninstall commands.
+README, "Scheduled refresh", for the run-now/uninstall commands.
 
-The same job also regenerates `jobs.html`, an inventory of every launchd job on
+On Windows, `python3` is not on PATH — use `py -3` for every command in this
+skill.
+
+The macOS job also regenerates `jobs.html`, an inventory of every launchd job on
 the machine (`python3 scripts/jobs.py`, or `--text` for a terminal table). The
 user cares about knowing what runs on their machine unprompted — if you install,
 change, or remove any scheduled job, regenerate that page and say what changed.
+**`scripts/jobs.py` is macOS-only** (`/bin/launchctl`, `plistlib`,
+`~/Library/LaunchAgents`) — on Windows it cannot run, `jobs.html` stays frozen at
+whatever the Mac last wrote, and it is not a liveness signal for anything. Do not
+try to regenerate it there; report the scheduled-task change in prose instead.
 
 ## Steps
 
